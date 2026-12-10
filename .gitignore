@@ -54,3 +54,4 @@ application-local.properties
 
 # Logs
 *.log
+database-backup/

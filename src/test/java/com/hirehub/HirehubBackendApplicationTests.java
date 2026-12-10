@@ -1,13 +1,860 @@
+
 package com.hirehub;
 
+import java.util.UUID;
+import java.util.List;
+
+import com.hirehub.entity.AccountStatus;
+import com.hirehub.entity.Application;
+import com.hirehub.entity.ApplicationStatus;
+import com.hirehub.entity.Job;
+import com.hirehub.entity.JobStatus;
+import com.hirehub.entity.User;
+import com.hirehub.repository.ApplicationRepository;
+import com.hirehub.repository.JobRepository;
+import com.hirehub.repository.UserRepository;
+import com.hirehub.security.JwtService;
+import com.hirehub.service.EmailService;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import org.testcontainers.mysql.MySQLContainer;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class HirehubBackendApplicationTests {
 
-	@Test
-	void contextLoads() {
-	}
+    static final MySQLContainer mysql =
+            new MySQLContainer("mysql:8.0.35");
 
+    static {
+        mysql.start();
+    }
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private JobRepository jobRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private ApplicationRepository applicationRepository;
+
+    @MockitoBean
+    private EmailService emailService;
+
+    @DynamicPropertySource
+    static void configureDatabase(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", mysql::getJdbcUrl);
+        registry.add("spring.datasource.username", mysql::getUsername);
+        registry.add("spring.datasource.password", mysql::getPassword);
+    }
+
+    // Application context and basic authentication tests
+
+    @Test
+    void contextLoads() {
+    }
+
+    @Test
+    void unauthenticatedRequestShouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/jobs"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void invalidJwtShouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/jobs")
+                        .header("Authorization", "Bearer invalid.token.value"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void validCandidateJwtShouldAuthenticateSuccessfully() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(get("/api/candidates/me/preferences")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void inactiveAccountShouldRejectPreviouslyValidJwt() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        String token = jwtService.generateToken(candidate);
+
+        candidate.setAccountStatus(AccountStatus.INACTIVE);
+        userRepository.saveAndFlush(candidate);
+
+        mockMvc.perform(get("/api/candidates/me/preferences")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deletedUserShouldNotUsePreviouslyValidJwt() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        String token = jwtService.generateToken(candidate);
+
+        userRepository.delete(candidate);
+        userRepository.flush();
+
+        mockMvc.perform(get("/api/candidates/me/preferences")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // Login and registration integration tests
+
+    @Test
+    void loginEndpointShouldBePublicAndAuthenticateUser() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        candidate.setPassword(passwordEncoder.encode("Password123!"));
+        userRepository.saveAndFlush(candidate);
+
+        String loginRequest = """
+                {
+                    "email": "%s",
+                    "password": "Password123!"
+                }
+                """.formatted(candidate.getEmail());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void inactiveUserShouldNotBeAbleToLogin() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        candidate.setPassword(passwordEncoder.encode("Password123!"));
+        candidate.setAccountStatus(AccountStatus.INACTIVE);
+        userRepository.saveAndFlush(candidate);
+
+        String loginRequest = """
+                {
+                    "email": "%s",
+                    "password": "Password123!"
+                }
+                """.formatted(candidate.getEmail());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void registrationEndpointShouldBePublic() throws Exception {
+
+        String email = "registration-" + UUID.randomUUID() + "@test.com";
+
+        String registrationRequest = """
+                {
+                    "name": "Registration Test",
+                    "email": "%s",
+                    "password": "Password123!"
+                }
+                """.formatted(email);
+
+        mockMvc.perform(post("/api/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertTrue(
+                userRepository.findByEmail(email).isPresent()
+        );
+    }
+
+    // User profile authorization integration tests
+
+    @Test
+    void userShouldAccessOwnProfile() throws Exception {
+
+        User candidate = createUser("CANDIDATE");
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(get("/api/users/" + candidate.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void userShouldNotAccessAnotherUsersProfile() throws Exception {
+
+        User firstCandidate = createUser("CANDIDATE");
+        User secondCandidate = createUser("CANDIDATE");
+
+        String token = jwtService.generateToken(firstCandidate);
+
+        mockMvc.perform(get("/api/users/" + secondCandidate.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    // Role-based authorization integration tests
+
+    @Test
+    void candidateCannotCreateJob() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(post("/api/jobs")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void candidateCannotAccessRecruiterDashboard() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(get("/api/recruiter/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void candidateCannotAccessAdminUsers() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotAccessCandidatePreferences() throws Exception {
+
+        String token = createToken("RECRUITER");
+
+        mockMvc.perform(get("/api/candidates/me/preferences")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotApplyForJob() throws Exception {
+
+        String token = createToken("RECRUITER");
+
+        mockMvc.perform(post("/api/applications/1/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void candidateCannotScheduleInterview() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(post("/api/applications/1/interviews")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotAccessAdminUsers() throws Exception {
+
+        String token = createToken("RECRUITER");
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCannotAccessRecruiterDashboard() throws Exception {
+
+        String token = createToken("ADMIN");
+
+        mockMvc.perform(get("/api/recruiter/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    // Reusable test-data helpers
+
+    private User createUser(String role) {
+
+        User user = new User();
+        user.setName("Integration Test " + role);
+        user.setEmail(role.toLowerCase() + "-" + UUID.randomUUID() + "@test.com");
+        user.setPassword("encoded-test-password");
+        user.setRole(role);
+        user.setAccountStatus(AccountStatus.ACTIVE);
+
+        return userRepository.saveAndFlush(user);
+    }
+
+    private String createToken(String role) {
+
+        User user = createUser(role);
+
+        return jwtService.generateToken(user);
+    }
+
+    // Job workflow integration tests
+
+    @Test
+    void recruiterCanCreateJob() throws Exception {
+
+        String token = createToken("RECRUITER");
+
+        mockMvc.perform(post("/api/jobs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validJobRequest()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").exists())
+                .andExpect(jsonPath("$.title").value("Java Backend Developer"))
+                .andExpect(jsonPath("$.companyName").value("HireHub Test Company"))
+                .andExpect(jsonPath("$.status").value("OPEN"));
+    }
+
+    @Test
+    void candidateCannotCreateJobEvenWithValidRequest() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(post("/api/jobs")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validJobRequest()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void authenticatedUserCanRetrieveActiveJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        Job job = createJob(recruiter);
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(get("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(job.getId()))
+                .andExpect(jsonPath("$.title").value(job.getTitle()));
+    }
+
+    @Test
+    void recruiterCanUpdateOwnJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        Job job = createJob(recruiter);
+
+        String token = jwtService.generateToken(recruiter);
+
+        mockMvc.perform(put("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatedJobRequest()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Senior Java Developer"));
+
+        Job updatedJob = jobRepository.findById(job.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "Senior Java Developer", updatedJob.getTitle());
+    }
+
+    @Test
+    void recruiterCannotUpdateAnotherRecruitersJob() throws Exception {
+
+        User owner = createUser("RECRUITER");
+        User anotherRecruiter = createUser("RECRUITER");
+
+        Job job = createJob(owner);
+
+        String token = jwtService.generateToken(anotherRecruiter);
+
+        mockMvc.perform(put("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatedJobRequest()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCanSoftDeleteOwnJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        Job job = createJob(recruiter);
+
+        String token = jwtService.generateToken(recruiter);
+
+        mockMvc.perform(delete("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        Job deletedJob = jobRepository.findById(job.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertTrue(deletedJob.isDeleted());
+
+        mockMvc.perform(get("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void recruiterCannotDeleteAnotherRecruitersJob() throws Exception {
+
+        User owner = createUser("RECRUITER");
+        User anotherRecruiter = createUser("RECRUITER");
+
+        Job job = createJob(owner);
+
+        String token = jwtService.generateToken(anotherRecruiter);
+
+        mockMvc.perform(delete("/api/jobs/" + job.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        org.junit.jupiter.api.Assertions.assertFalse(
+                jobRepository.findById(job.getId()).orElseThrow().isDeleted());
+    }
+
+    @Test
+    void jobSearchShouldExcludeDeletedJobs() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+
+        Job activeJob = createJob(recruiter);
+        Job deletedJob = createJob(recruiter);
+
+        deletedJob.setDeleted(true);
+        jobRepository.saveAndFlush(deletedJob);
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(get("/api/jobs/search")
+                        .param("keyword", "Java Backend Developer")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id")
+                        .value(org.hamcrest.Matchers.hasItem(
+                                activeJob.getId().intValue())))
+                .andExpect(jsonPath("$[*].id")
+                        .value(org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem(
+                                        deletedJob.getId().intValue()))));
+    }
+
+    // Job test-data helpers
+
+    private Job createJob(User recruiter) {
+
+        Job job = new Job();
+
+        job.setTitle("Java Backend Developer");
+        job.setDescription("Build and maintain backend services.");
+        job.setCompanyName("HireHub Test Company");
+        job.setLocation("Hyderabad");
+        job.setRequiredSkills("Java, Spring Boot, MySQL");
+        job.setVacancies(2);
+        job.setSalary(new java.math.BigDecimal("600000"));
+        job.setExperienceLevel("FRESHER");
+        job.setStatus(JobStatus.OPEN);
+        job.setRecruiter(recruiter);
+        job.setDeleted(false);
+
+        return jobRepository.saveAndFlush(job);
+    }
+
+    private String validJobRequest() {
+
+        return """
+                {
+                    "title": "Java Backend Developer",
+                    "description": "Build and maintain backend services.",
+                    "companyName": "HireHub Test Company",
+                    "location": "Hyderabad",
+                    "requiredSkills": "Java, Spring Boot, MySQL",
+                    "vacancies": 2,
+                    "salary": 600000,
+                    "experienceLevel": "FRESHER"
+                }
+                """;
+    }
+
+    private String updatedJobRequest() {
+
+        return """
+                {
+                    "title": "Senior Java Developer",
+                    "description": "Develop and maintain scalable backend services.",
+                    "companyName": "HireHub Test Company",
+                    "location": "Hyderabad",
+                    "requiredSkills": "Java, Spring Boot, MySQL, Docker",
+                    "vacancies": 3,
+                    "salary": 900000,
+                    "experienceLevel": "3-5"
+                }
+                """;
+    }
+
+    // Application workflow integration tests
+
+    @Test
+    void candidateCanSuccessfullyApplyForOpenJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+        Job job = createJob(recruiter);
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(post("/api/applications/" + job.getId() + "/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        List<Application> applications =
+                applicationRepository.findByCandidateId(candidate.getId());
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, applications.size());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.APPLIED,
+                applications.get(0).getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                job.getId(),
+                applications.get(0).getJob().getId());
+    }
+
+    @Test
+    void candidateCannotApplyForSameJobTwice() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+        Job job = createJob(recruiter);
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(post("/api/applications/" + job.getId() + "/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/applications/" + job.getId() + "/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().is4xxClientError());
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1,
+                applicationRepository.findByCandidateId(candidate.getId()).size());
+    }
+
+    @Test
+    void candidateCannotApplyForClosedJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+        Job job = createJob(recruiter);
+
+        job.setStatus(JobStatus.CLOSED);
+        jobRepository.saveAndFlush(job);
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(post("/api/applications/" + job.getId() + "/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().is4xxClientError());
+
+        org.junit.jupiter.api.Assertions.assertTrue(
+                applicationRepository.findByCandidateId(candidate.getId()).isEmpty());
+    }
+
+    @Test
+    void candidateCanViewOwnApplications() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+        Job job = createJob(recruiter);
+
+        submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(get("/api/applications/my")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].jobId").value(job.getId()))
+                .andExpect(jsonPath("$[0].jobTitle").value(job.getTitle()))
+                .andExpect(jsonPath("$[0].status").value("APPLIED"));
+    }
+
+    @Test
+    void candidateCannotViewAnotherCandidatesApplications() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User firstCandidate = createUser("CANDIDATE");
+        User secondCandidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+
+        submitApplication(firstCandidate, job);
+
+        String secondCandidateToken =
+                jwtService.generateToken(secondCandidate);
+
+        mockMvc.perform(get("/api/applications/my")
+                        .header("Authorization", "Bearer " + secondCandidateToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$",
+                        org.hamcrest.Matchers.hasSize(0)));
+    }
+
+    @Test
+    void candidateCanWithdrawOwnApplication() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+        Job job = createJob(recruiter);
+
+        Application application = submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(delete("/api/applications/" + application.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+
+        Application withdrawn =
+                applicationRepository.findById(application.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.WITHDRAWN,
+                withdrawn.getStatus());
+    }
+
+    @Test
+    void candidateCannotWithdrawAnotherCandidatesApplication() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User owner = createUser("CANDIDATE");
+        User anotherCandidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+
+        Application application = submitApplication(owner, job);
+
+        String token = jwtService.generateToken(anotherCandidate);
+
+        mockMvc.perform(delete("/api/applications/" + application.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+
+        Application unchanged =
+                applicationRepository.findById(application.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.APPLIED,
+                unchanged.getStatus());
+    }
+
+    @Test
+    void recruiterCanViewApplicantsForOwnJob() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+
+        Application application = submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(recruiter);
+
+        mockMvc.perform(get("/api/jobs/" + job.getId() + "/applications")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].applicationId")
+                        .value(application.getId()))
+                .andExpect(jsonPath("$[0].status").value("APPLIED"));
+    }
+
+    @Test
+    void recruiterCannotViewAnotherRecruitersApplicants() throws Exception {
+
+        User owner = createUser("RECRUITER");
+        User anotherRecruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(owner);
+
+        submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(anotherRecruiter);
+
+        mockMvc.perform(get("/api/jobs/" + job.getId() + "/applications")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCanUpdateApplicationStatusToShortlisted() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+
+        Application application = submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(recruiter);
+
+        String request = """
+                {
+                    "status": "SHORTLISTED"
+                }
+                """;
+
+        mockMvc.perform(patch(
+                        "/api/applications/" + application.getId() + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result
+                        .MockMvcResultMatchers.content()
+                        .string("Application status updated to SHORTLISTED"));
+
+        Application updated =
+                applicationRepository.findById(application.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.SHORTLISTED,
+                updated.getStatus());
+    }
+
+    @Test
+    void recruiterCannotUpdateAnotherRecruitersApplication() throws Exception {
+
+        User owner = createUser("RECRUITER");
+        User anotherRecruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(owner);
+
+        Application application = submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(anotherRecruiter);
+
+        String request = """
+                {
+                    "status": "SHORTLISTED"
+                }
+                """;
+
+        mockMvc.perform(patch(
+                        "/api/applications/" + application.getId() + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isForbidden());
+
+        Application unchanged =
+                applicationRepository.findById(application.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.APPLIED,
+                unchanged.getStatus());
+    }
+
+    @Test
+    void recruiterCannotMoveApplicationDirectlyFromAppliedToSelected()
+            throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+
+        Application application = submitApplication(candidate, job);
+
+        String token = jwtService.generateToken(recruiter);
+
+        String request = """
+                {
+                    "status": "SELECTED"
+                }
+                """;
+
+        mockMvc.perform(patch(
+                        "/api/applications/" + application.getId() + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest());
+
+        Application unchanged =
+                applicationRepository.findById(application.getId()).orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                ApplicationStatus.APPLIED,
+                unchanged.getStatus());
+    }
+
+    // Reusable application test-data helper
+
+    private Application submitApplication(User candidate, Job job)
+            throws Exception {
+
+        String token = jwtService.generateToken(candidate);
+
+        mockMvc.perform(post("/api/applications/" + job.getId() + "/apply")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        return applicationRepository.findByCandidateId(candidate.getId())
+                .stream()
+                .filter(application ->
+                        application.getJob().getId().equals(job.getId()))
+                .findFirst()
+                .orElseThrow();
+    }
 }

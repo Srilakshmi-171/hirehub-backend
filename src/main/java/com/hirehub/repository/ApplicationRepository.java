@@ -1,8 +1,10 @@
+
 package com.hirehub.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,11 +18,35 @@ public interface ApplicationRepository
     boolean existsByCandidateIdAndJobId(
             Long candidateId, Long jobId);
 
+    // Original application queries
+    // Required by existing tests and other service callers
     List<Application> findByCandidateId(Long candidateId);
 
     List<Application> findByJobId(Long jobId);
 
+    // Fetch application and associated job together
+    // Prevents LazyInitializationException in application response mapping
+
+    @Query("""
+            SELECT a
+            FROM Application a
+            JOIN FETCH a.job
+            WHERE a.candidate.id = :candidateId
+            """)
+    List<Application> findByCandidateIdWithJob(
+            @Param("candidateId") Long candidateId);
+
+    @Query("""
+            SELECT a
+            FROM Application a
+            JOIN FETCH a.job
+            WHERE a.job.id = :jobId
+            """)
+    List<Application> findByJobIdWithJob(
+            @Param("jobId") Long jobId);
+
     // Recruiter dashboard queries
+
     long countByJobRecruiterId(Long recruiterId);
 
     long countByJobRecruiterIdAndStatus(
@@ -36,6 +62,7 @@ public interface ApplicationRepository
             @Param("recruiterId") Long recruiterId);
 
     // Candidate dashboard queries
+
     long countByCandidateId(Long candidateId);
 
     @Query("""
@@ -49,7 +76,7 @@ public interface ApplicationRepository
 
     List<Application> findTop5ByCandidateIdOrderByAppliedAtDesc(
             Long candidateId);
-    
+
     @Query("""
             SELECT a.job.id
             FROM Application a
@@ -57,41 +84,44 @@ public interface ApplicationRepository
             """)
     List<Long> findAppliedJobIdsByCandidateId(
             @Param("candidateId") Long candidateId);
-    
-	
-	@Query("""
-	        SELECT a.status, COUNT(a)
-	        FROM Application a
-	        WHERE a.job.recruiter.id = :recruiterId
-	        AND (:startDate IS NULL OR a.appliedAt >= :startDate)
-	        AND (:endDate IS NULL OR a.appliedAt <= :endDate)
-	        GROUP BY a.status
-	        """)
-	List<Object[]> countApplicationsByStatusForAnalytics(
-	        @Param("recruiterId") Long recruiterId,
-	        @Param("startDate") LocalDateTime startDate,
-	        @Param("endDate") LocalDateTime endDate
-	);
-	
-	@Query("""
-	        SELECT a.job.id, a.job.title, COUNT(a)
-	        FROM Application a
-	        WHERE a.job.recruiter.id = :recruiterId
-	        AND a.job.deleted = false
-	        AND (:startDate IS NULL OR a.appliedAt >= :startDate)
-	        AND (:endDate IS NULL OR a.appliedAt <= :endDate)
-	        GROUP BY a.job.id, a.job.title
-	        ORDER BY COUNT(a) DESC
-	        """)
-	List<Object[]> findTopJobsByApplicationsForAnalytics(
-	        @Param("recruiterId") Long recruiterId,
-	        @Param("startDate") LocalDateTime startDate,
-	        @Param("endDate") LocalDateTime endDate,
-	        org.springframework.data.domain.Pageable pageable
-	);
 
+    // Recruiter analytics: application counts by status
+
+    @Query("""
+            SELECT a.status, COUNT(a)
+            FROM Application a
+            WHERE a.job.recruiter.id = :recruiterId
+            AND (:startDate IS NULL OR a.appliedAt >= :startDate)
+            AND (:endDate IS NULL OR a.appliedAt <= :endDate)
+            GROUP BY a.status
+            """)
+    List<Object[]> countApplicationsByStatusForAnalytics(
+            @Param("recruiterId") Long recruiterId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
+
+    // Recruiter analytics: top jobs by application count
+
+    @Query("""
+            SELECT a.job.id, a.job.title, COUNT(a)
+            FROM Application a
+            WHERE a.job.recruiter.id = :recruiterId
+            AND a.job.deleted = false
+            AND (:startDate IS NULL OR a.appliedAt >= :startDate)
+            AND (:endDate IS NULL OR a.appliedAt <= :endDate)
+            GROUP BY a.job.id, a.job.title
+            ORDER BY COUNT(a) DESC
+            """)
+    List<Object[]> findTopJobsByApplicationsForAnalytics(
+            @Param("recruiterId") Long recruiterId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            Pageable pageable
+    );
 
     // Recruiter application report query
+
     @Query("""
             SELECT a
             FROM Application a
@@ -109,6 +139,4 @@ public interface ApplicationRepository
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
-
-
 }

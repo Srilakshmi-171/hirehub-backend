@@ -312,8 +312,8 @@ class ApplicationServiceTest {
     void getMyApplicationsSuccessfully() {
         Application application = createApplication(ApplicationStatus.APPLIED);
 
-        when(applicationRepository.findByCandidateId(10L))
-                .thenReturn(List.of(application));
+        when(applicationRepository.findByCandidateIdWithJob(10L))
+        .thenReturn(List.of(application));
 
         var result = applicationService.getMyApplications(10L);
 
@@ -328,7 +328,7 @@ class ApplicationServiceTest {
 
     @Test
     void getMyApplicationsWhenNoApplicationsExist() {
-        when(applicationRepository.findByCandidateId(10L))
+        when(applicationRepository.findByCandidateIdWithJob(10L))
                 .thenReturn(List.of());
 
         var result = applicationService.getMyApplications(10L);
@@ -432,9 +432,11 @@ class ApplicationServiceTest {
         Job job = createJob();
         Application application = createApplication(ApplicationStatus.APPLIED);
 
-        when(jobRepository.findById(100L)).thenReturn(Optional.of(job));
-        when(applicationRepository.findByJobId(100L))
-                .thenReturn(List.of(application));
+        when(jobRepository.findById(100L))
+        .thenReturn(Optional.of(job));
+
+        when(applicationRepository.findByJobIdWithJob(100L))
+        .thenReturn(List.of(application));
 
         var result = applicationService.getApplicantsForJob(100L, 20L);
 
@@ -450,7 +452,7 @@ class ApplicationServiceTest {
         assertThrows(JobNotFoundException.class,
                 () -> applicationService.getApplicantsForJob(100L, 20L));
 
-        verify(applicationRepository, never()).findByJobId(anyLong());
+        verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
     }
 
     @Test
@@ -461,14 +463,15 @@ class ApplicationServiceTest {
         assertThrows(AccessDeniedException.class,
                 () -> applicationService.getApplicantsForJob(100L, 999L));
 
-        verify(applicationRepository, never()).findByJobId(anyLong());
+        verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
     }
 
     @Test
     void getApplicantsForJobWhenNoApplicantsExist() {
         when(jobRepository.findById(100L))
                 .thenReturn(Optional.of(createJob()));
-        when(applicationRepository.findByJobId(100L))
+
+        when(applicationRepository.findByJobIdWithJob(100L))
                 .thenReturn(List.of());
 
         var result = applicationService.getApplicantsForJob(100L, 20L);

@@ -1,0 +1,10 @@
+.git
+.gitignore
+.classpath
+.project
+.settings/
+bin/
+target/
+*.log
+.env
+database-backup/

@@ -248,7 +248,7 @@ public class ApplicationService {
     public List<ApplicationResponse> getMyApplications(Long candidateId) {
 
         List<Application> applications =
-                applicationRepository.findByCandidateId(candidateId);
+                applicationRepository.findByCandidateIdWithJob(candidateId);
 
         return applications.stream()
                 .map(application -> {
@@ -337,7 +337,7 @@ public class ApplicationService {
         }
 
         List<Application> applications =
-                applicationRepository.findByJobId(jobId);
+                applicationRepository.findByJobIdWithJob(jobId);
 
         return applications.stream()
                 .map(application -> {
@@ -387,7 +387,6 @@ public class ApplicationService {
 
         return counts;
     }
-    
 
     // Automatically move an application to INTERVIEW when an interview is scheduled
     @Transactional
@@ -463,5 +462,4 @@ public class ApplicationService {
 
         return updatedApplication;
     }
-
 }
