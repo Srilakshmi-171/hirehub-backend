@@ -41,10 +41,13 @@ class SavedJobServiceTest {
 
     @InjectMocks
     private SavedJobService savedJobService;
-
     private User createCandidate() {
+        return createCandidate(1L);
+    }
+
+    private User createCandidate(Long candidateId) {
         User candidate = new User();
-        candidate.setId(1L);
+        candidate.setId(candidateId);
         candidate.setName("Test Candidate");
         candidate.setEmail("candidate@example.com");
         candidate.setRole("CANDIDATE");
@@ -221,6 +224,8 @@ class SavedJobServiceTest {
     @Test
     void getSavedJobsShouldReturnMappedResponse() {
         SavedJob savedJob = createSavedJob(100L);
+        when(userRepository.findById(1L))
+        .thenReturn(Optional.of(createCandidate()));
 
         when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
                 .thenReturn(List.of(savedJob));
@@ -242,6 +247,8 @@ class SavedJobServiceTest {
 
     @Test
     void getSavedJobsShouldReturnEmptyListWhenNoJobsExist() {
+        when(userRepository.findById(1L))
+        .thenReturn(Optional.of(createCandidate()));
         when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
                 .thenReturn(List.of());
 
@@ -260,6 +267,9 @@ class SavedJobServiceTest {
         second.getJob().setId(20L);
         second.getJob().setTitle("Spring Boot Developer");
 
+        when(userRepository.findById(1L))
+        .thenReturn(Optional.of(createCandidate()));
+
         when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
                 .thenReturn(List.of(first, second));
 
@@ -275,6 +285,8 @@ class SavedJobServiceTest {
 
     @Test
     void getSavedJobsShouldQueryUsingCorrectCandidateId() {
+        when(userRepository.findById(5L))
+        .thenReturn(Optional.of(createCandidate(5L)));
         when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(5L))
                 .thenReturn(List.of());
 

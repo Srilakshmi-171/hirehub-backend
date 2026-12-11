@@ -312,6 +312,9 @@ class ApplicationServiceTest {
     void getMyApplicationsSuccessfully() {
         Application application = createApplication(ApplicationStatus.APPLIED);
 
+        when(userRepository.findById(10L))
+        .thenReturn(Optional.of(createCandidate()));
+
         when(applicationRepository.findByCandidateIdWithJob(10L))
         .thenReturn(List.of(application));
 
@@ -328,6 +331,8 @@ class ApplicationServiceTest {
 
     @Test
     void getMyApplicationsWhenNoApplicationsExist() {
+        when(userRepository.findById(10L))
+        .thenReturn(Optional.of(createCandidate()));
         when(applicationRepository.findByCandidateIdWithJob(10L))
                 .thenReturn(List.of());
 

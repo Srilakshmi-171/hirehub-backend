@@ -89,7 +89,14 @@ class HirehubBackendApplicationTests {
     @Test
     void unauthenticatedRequestShouldReturn401() throws Exception {
         mockMvc.perform(get("/api/jobs"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message")
+                        .value("Authentication required"))
+                .andExpect(jsonPath("$.path").value("/api/jobs"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.validationErrors").isMap());
     }
 
     @Test
@@ -255,7 +262,14 @@ class HirehubBackendApplicationTests {
 
         mockMvc.perform(get("/api/recruiter/dashboard")
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"))
+                .andExpect(jsonPath("$.message").value("Access denied"))
+                .andExpect(jsonPath("$.path")
+                        .value("/api/recruiter/dashboard"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.validationErrors").isMap());
     }
 
     @Test

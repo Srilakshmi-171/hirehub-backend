@@ -70,8 +70,18 @@ public class SavedJobService {
         return savedJobRepository.save(savedJob);
     }
 
-    // Get all saved jobs
+ // Get all saved jobs
     public List<SavedJobResponse> getSavedJobs(Long candidateId) {
+
+        User candidate = userRepository.findById(candidateId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Candidate not found"));
+
+        if (!"CANDIDATE".equals(candidate.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only candidates can view saved jobs");
+        }
 
         return savedJobRepository
                 .findByCandidateIdOrderBySavedAtDesc(candidateId)

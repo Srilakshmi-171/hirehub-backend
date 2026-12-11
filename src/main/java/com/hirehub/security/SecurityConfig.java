@@ -46,14 +46,18 @@ public class SecurityConfig {
             HttpSecurity http) throws Exception {
 
         http
+            // Disable CSRF for stateless JWT authentication
             .csrf(csrf -> csrf.disable())
 
+            // Use stateless session management
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
+            // Disable default authentication mechanisms
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
 
+            // Custom authentication and authorization error responses
             .exceptionHandling(exceptions -> exceptions
 
                 // Authentication failure: 401
@@ -106,6 +110,7 @@ public class SecurityConfig {
                 })
             )
 
+            // Endpoint authorization rules
             .authorizeHttpRequests(auth -> auth
 
                 // Allow Spring error dispatches
@@ -135,6 +140,12 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/applications/*/apply"
+                ).hasRole("CANDIDATE")
+
+                // Only candidates can save jobs
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/jobs/*/save"
                 ).hasRole("CANDIDATE")
 
                 // Only recruiters can update jobs
@@ -179,6 +190,12 @@ public class SecurityConfig {
                     "/api/jobs/*/applications"
                 ).hasRole("RECRUITER")
 
+                // Only candidates can view their applications
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/applications/my"
+                ).hasRole("CANDIDATE")
+
                 // Recruiter dashboard
                 .requestMatchers(
                     HttpMethod.GET,
@@ -189,6 +206,12 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.PATCH,
                     "/api/candidates/me"
+                ).hasRole("CANDIDATE")
+
+                // Only candidates can access their dashboard
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/candidate/dashboard"
                 ).hasRole("CANDIDATE")
 
                 // Candidate preference management
@@ -240,6 +263,12 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/applications/*/interviews"
+                ).hasAnyRole("CANDIDATE", "RECRUITER")
+
+                // Candidates and recruiters can view application history
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/applications/*/history"
                 ).hasAnyRole("CANDIDATE", "RECRUITER")
 
                 // Only candidates can respond to interviews
@@ -298,6 +327,12 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/candidates/me/saved-searches",
                     "/api/candidates/me/saved-searches/**"
+                ).hasRole("CANDIDATE")
+
+                // Only candidates can view saved jobs
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/jobs/saved"
                 ).hasRole("CANDIDATE")
 
                 // Recruiter analytics

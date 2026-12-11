@@ -16,9 +16,11 @@ class JwtServiceTest {
 
     private JwtService jwtService;
 
+    private byte[] secretBytes;
+
     @BeforeEach
     void setUp() {
-        byte[] secretBytes = new byte[32];
+        secretBytes = new byte[32];
 
         // Test-only key; never use this in production.
         for (int i = 0; i < secretBytes.length; i++) {
@@ -30,7 +32,7 @@ class JwtServiceTest {
 
         jwtService = new JwtService(testSecret);
     }
-    
+
     @Test
     void generateTokenShouldContainCorrectUserId() {
         // Arrange
@@ -45,7 +47,7 @@ class JwtServiceTest {
         // Assert
         assertEquals(101L, extractedUserId);
     }
-    
+
     @Test
     void expiredTokenShouldBeRejected() {
         // Arrange: Create a token that expired one minute ago
@@ -56,15 +58,7 @@ class JwtServiceTest {
                 .expiration(new java.util.Date(
                         System.currentTimeMillis() - 60_000))
                 .signWith(
-                        io.jsonwebtoken.security.Keys.hmacShaKeyFor(
-                                Base64.getDecoder().decode(
-                                        Base64.getEncoder().encodeToString(
-                                                new byte[] {
-                                                    1, 2, 3, 4, 5, 6, 7, 8,
-                                                    9, 10, 11, 12, 13, 14, 15, 16,
-                                                    17, 18, 19, 20, 21, 22, 23, 24,
-                                                    25, 26, 27, 28, 29, 30, 31, 32
-                                                }))),
+                        io.jsonwebtoken.security.Keys.hmacShaKeyFor(secretBytes),
                         io.jsonwebtoken.SignatureAlgorithm.HS256)
                 .compact();
 
@@ -73,4 +67,49 @@ class JwtServiceTest {
                 io.jsonwebtoken.ExpiredJwtException.class,
                 () -> jwtService.extractUserId(token));
     }
+
+
+	@Test
+	void tokenSignedWithDifferentSecretShouldBeRejected() {
+
+	    // Create a different signing key.
+	    byte[] differentSecretBytes = new byte[32];
+
+	    for (int i = 0; i < differentSecretBytes.length; i++) {
+	        differentSecretBytes[i] = (byte) 99;
+	    }
+
+	    // Generate a token using the different key.
+	    String token = Jwts.builder()
+	            .subject("101")
+	            .signWith(
+	                    io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+	                            differentSecretBytes))
+	            .compact();
+
+	    // The original JwtService must reject this token.
+	    assertThrows(
+	            io.jsonwebtoken.security.SignatureException.class,
+	            () -> jwtService.extractUserId(token));
+	}
+
+
+	@Test
+	void malformedTokenShouldBeRejected() {
+
+	    assertThrows(
+	            io.jsonwebtoken.JwtException.class,
+	            () -> jwtService.extractUserId("this-is-not-a-valid-jwt"));
+	}
+
+
+	@Test
+	void blankSecretShouldBeRejected() {
+
+	    assertThrows(
+	            IllegalStateException.class,
+	            () -> new JwtService("   "));
+	}
+
+
 }

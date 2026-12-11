@@ -247,14 +247,23 @@ public class ApplicationService {
     // Candidate views their applications
     public List<ApplicationResponse> getMyApplications(Long candidateId) {
 
+        User candidate = userRepository.findById(candidateId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Candidate not found"));
+
+        if (!"CANDIDATE".equals(candidate.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only candidates can view their applications");
+        }
+
         List<Application> applications =
                 applicationRepository.findByCandidateIdWithJob(candidateId);
 
         return applications.stream()
                 .map(application -> {
 
-                    ApplicationResponse response =
-                            new ApplicationResponse();
+                    ApplicationResponse response = new ApplicationResponse();
 
                     response.setApplicationId(application.getId());
                     response.setJobId(application.getJob().getId());

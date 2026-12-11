@@ -1,6 +1,6 @@
 
 package com.hirehub.security;
-
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -26,12 +26,12 @@ import com.hirehub.entity.User;
 import com.hirehub.repository.UserRepository;
 
 import tools.jackson.databind.ObjectMapper;
-
 @ExtendWith(MockitoExtension.class)
 class JwtAuthenticationFilterTest {
 
     @Mock
     private JwtService jwtService;
+
 
     @Mock
     private UserRepository userRepository;
@@ -152,4 +152,163 @@ class JwtAuthenticationFilterTest {
                 SecurityContextHolder.getContext().getAuthentication()
         );
     }
+
+
+	@Test
+	void missingAuthorizationHeaderShouldContinueFilterChain() throws Exception {
+
+	    MockHttpServletRequest request =
+	            new MockHttpServletRequest();
+
+	    MockHttpServletResponse response =
+	            new MockHttpServletResponse();
+
+	    MockFilterChain chain = new MockFilterChain();
+
+	    filter.doFilter(request, response, chain);
+
+	    assertNotNull(chain.getRequest());
+	    assertNull(
+	            SecurityContextHolder.getContext().getAuthentication()
+	    );
+	    assertEquals(200, response.getStatus());
+	}
+
+
+	@Test
+	void unsupportedAuthorizationSchemeShouldContinueFilterChain()
+	        throws Exception {
+
+	    MockHttpServletRequest request =
+	            new MockHttpServletRequest();
+
+	    request.addHeader(
+	            "Authorization",
+	            "Basic dXNlcjpwYXNzd29yZA=="
+	    );
+
+	    MockHttpServletResponse response =
+	            new MockHttpServletResponse();
+
+	    MockFilterChain chain = new MockFilterChain();
+
+	    filter.doFilter(request, response, chain);
+
+	    assertNotNull(chain.getRequest());
+
+	    assertNull(
+	            SecurityContextHolder.getContext().getAuthentication()
+	    );
+
+	    assertEquals(200, response.getStatus());
+	}
+
+
+
+	@Test
+	void invalidBearerTokenShouldReturnUnauthorized() throws Exception {
+
+	    when(jwtService.extractUserId("invalid-token"))
+	            .thenThrow(new io.jsonwebtoken.MalformedJwtException(
+	                    "Invalid JWT"));
+
+	    MockHttpServletRequest request =
+	            new MockHttpServletRequest();
+
+	    request.addHeader(
+	            "Authorization",
+	            "Bearer invalid-token"
+	    );
+
+	    MockHttpServletResponse response =
+	            new MockHttpServletResponse();
+
+	    MockFilterChain chain = new MockFilterChain();
+
+	    filter.doFilter(request, response, chain);
+
+	    assertEquals(401, response.getStatus());
+
+	    assertNull(
+	            SecurityContextHolder.getContext().getAuthentication()
+	    );
+
+	    assertEquals(
+	            "application/json",
+	            response.getContentType()
+	    );
+	}
+
+
+@Test
+void activeUserShouldReceiveCorrectRoleAuthority() throws Exception {
+
+    User user = new User();
+    user.setId(101L);
+    user.setRole("CANDIDATE");
+    user.setAccountStatus(AccountStatus.ACTIVE);
+
+    when(jwtService.extractUserId("valid-token"))
+            .thenReturn(101L);
+
+    when(userRepository.findById(101L))
+            .thenReturn(Optional.of(user));
+
+    MockHttpServletRequest request =
+            new MockHttpServletRequest();
+
+    request.addHeader("Authorization", "Bearer valid-token");
+
+    MockHttpServletResponse response =
+            new MockHttpServletResponse();
+
+    filter.doFilter(
+            request,
+            response,
+            new MockFilterChain()
+    );
+
+    assertTrue(
+            SecurityContextHolder.getContext()
+                    .getAuthentication()
+                    .getAuthorities()
+                    .stream()
+                    .anyMatch(authority ->
+                            authority.getAuthority()
+                                    .equals("ROLE_CANDIDATE"))
+    );
+}
+
+
+
+@Test
+void emptyBearerTokenShouldReturnUnauthorized() throws Exception {
+
+    when(jwtService.extractUserId(""))
+            .thenThrow(new io.jsonwebtoken.MalformedJwtException(
+                    "Empty JWT"));
+
+    MockHttpServletRequest request =
+            new MockHttpServletRequest();
+
+    request.addHeader("Authorization", "Bearer ");
+
+    MockHttpServletResponse response =
+            new MockHttpServletResponse();
+
+    filter.doFilter(
+            request,
+            response,
+            new MockFilterChain()
+    );
+
+    assertEquals(401, response.getStatus());
+
+    assertNull(
+            SecurityContextHolder.getContext().getAuthentication()
+    );
+}
+
+
+
 }
