@@ -7,14 +7,16 @@ import java.util.List;
 import com.hirehub.entity.AccountStatus;
 import com.hirehub.entity.Application;
 import com.hirehub.entity.ApplicationStatus;
+import com.hirehub.entity.CandidateResume;
+import com.hirehub.service.EmailService;
 import com.hirehub.entity.Job;
 import com.hirehub.entity.JobStatus;
+import com.hirehub.security.JwtService;
 import com.hirehub.entity.User;
 import com.hirehub.repository.ApplicationRepository;
+import com.hirehub.repository.CandidateResumeRepository;
 import com.hirehub.repository.JobRepository;
 import com.hirehub.repository.UserRepository;
-import com.hirehub.security.JwtService;
-import com.hirehub.service.EmailService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,9 @@ class HirehubBackendApplicationTests {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private CandidateResumeRepository candidateResumeRepository;
 
     @Autowired
     private JobRepository jobRepository;
@@ -281,6 +286,87 @@ class HirehubBackendApplicationTests {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void candidateCannotAccessRecruiterResume() throws Exception {
+
+        String token = createToken("CANDIDATE");
+
+        mockMvc.perform(get("/api/applications/1/resume")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCanDownloadCandidateResume() throws Exception {
+
+        User recruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(recruiter);
+        Application application = submitApplication(candidate, job);
+
+        byte[] resumeData = "HireHub integration test PDF".getBytes();
+
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(candidate);
+        resume.setFileName("candidate-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData(resumeData);
+
+        candidateResumeRepository.saveAndFlush(resume);
+
+        String token = jwtService.generateToken(recruiter);
+
+        mockMvc.perform(get("/api/applications/" + application.getId() + "/resume")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().contentType(MediaType.APPLICATION_PDF))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string(
+                                "Content-Disposition",
+                                org.hamcrest.Matchers.containsString(
+                                        "candidate-resume.pdf")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().bytes(resumeData));
+    }
+
+    @Test
+    void recruiterCannotDownloadResumeForAnotherRecruitersJob()
+            throws Exception {
+
+        User firstRecruiter = createUser("RECRUITER");
+        User secondRecruiter = createUser("RECRUITER");
+        User candidate = createUser("CANDIDATE");
+
+        Job job = createJob(firstRecruiter);
+        Application application = submitApplication(candidate, job);
+
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(candidate);
+        resume.setFileName("candidate-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData("Test resume data".getBytes());
+
+        candidateResumeRepository.saveAndFlush(resume);
+
+        String token = jwtService.generateToken(secondRecruiter);
+
+        mockMvc.perform(get("/api/applications/" + application.getId() + "/resume")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+    @Test
+    void adminCanAccessAdminUsers() throws Exception {
+
+        String token = createToken("ADMIN");
+
+        mockMvc.perform(get("/api/admin/users")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
 
     @Test
     void recruiterCannotAccessCandidatePreferences() throws Exception {
