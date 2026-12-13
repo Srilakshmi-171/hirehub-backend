@@ -333,6 +333,155 @@ class HirehubBackendApplicationTests {
     }
 
     @Test
+    void recruiterCannotDownloadCandidateResumeDirectly() throws Exception {
+        String token = createToken("RECRUITER");
+        mockMvc.perform(get("/api/candidates/me/resume/download").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotAccessCandidateResumeManagement() throws Exception {
+        String token = createToken("RECRUITER");
+        mockMvc.perform(get("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotUploadCandidateResume() throws Exception {
+        String token = createToken("RECRUITER");
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile("file",
+                "resume.pdf", "application/pdf", "Test PDF data".getBytes());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/candidates/me/resume").file(file).header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void recruiterCannotDeleteCandidateResume() throws Exception {
+        String token = createToken("RECRUITER");
+        mockMvc.perform(delete("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void candidateCanUploadOwnResume() throws Exception {
+        User candidate = createUser("CANDIDATE");
+        String token = jwtService.generateToken(candidate);
+        byte[] pdfData = createValidPdf("Upload Resume");
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile("file",
+                "my-resume.pdf", "application/pdf", pdfData);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/candidates/me/resume").file(file).header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.resumeId").exists())
+                .andExpect(jsonPath("$.contentType").value("application/pdf"));
+        CandidateResume savedResume = candidateResumeRepository.findByCandidateId(candidate.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertArrayEquals(pdfData, savedResume.getFileData());
+    }
+
+    @Test
+    void candidateCanReplaceOwnResume() throws Exception {
+        User candidate = createUser("CANDIDATE");
+        String token = jwtService.generateToken(candidate);
+        byte[] firstPdf = createValidPdf("Original Resume");
+        org.springframework.mock.web.MockMultipartFile firstFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "first.pdf", "application/pdf", firstPdf);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/candidates/me/resume").file(firstFile).header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+        CandidateResume original = candidateResumeRepository.findByCandidateId(candidate.getId()).orElseThrow();
+        Long originalResumeId = original.getId();
+        byte[] replacementPdf = createValidPdf("Replacement Resume");
+        org.springframework.mock.web.MockMultipartFile replacementFile = new org.springframework.mock.web.MockMultipartFile(
+                "file", "replacement.pdf", "application/pdf", replacementPdf);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/candidates/me/resume").file(replacementFile)
+                .header("Authorization", "Bearer " + token)).andExpect(status().isCreated());
+        CandidateResume updated = candidateResumeRepository.findByCandidateId(candidate.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(originalResumeId, updated.getId());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(replacementPdf, updated.getFileData());
+    }
+
+    @Test
+    void candidateCanViewOwnResumeDetails() throws Exception {
+        User candidate = createUser("CANDIDATE");
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(candidate);
+        resume.setFileName("my-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData(createValidPdf("View Resume"));
+        candidateResumeRepository.saveAndFlush(resume);
+        String token = jwtService.generateToken(candidate);
+        mockMvc.perform(get("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fileName").value("my-resume.pdf"))
+                .andExpect(jsonPath("$.contentType").value("application/pdf"));
+    }
+
+    @Test
+    void candidateCanDownloadOwnResume() throws Exception {
+        User candidate = createUser("CANDIDATE");
+        byte[] pdfData = createValidPdf("Download Resume");
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(candidate);
+        resume.setFileName("my-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData(pdfData);
+        candidateResumeRepository.saveAndFlush(resume);
+        String token = jwtService.generateToken(candidate);
+        mockMvc.perform(get("/api/candidates/me/resume/download").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentType(MediaType.APPLICATION_PDF))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(pdfData));
+    }
+
+    @Test
+    void candidateCanDeleteOwnResume() throws Exception {
+        User candidate = createUser("CANDIDATE");
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(candidate);
+        resume.setFileName("my-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData(createValidPdf("Delete Resume"));
+        candidateResumeRepository.saveAndFlush(resume);
+        String token = jwtService.generateToken(candidate);
+        mockMvc.perform(delete("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertFalse(candidateResumeRepository.existsByCandidateId(candidate.getId()));
+    }
+
+    @Test
+    void candidateCannotAccessAnotherCandidatesResume() throws Exception {
+        User resumeOwner = createUser("CANDIDATE");
+        User anotherCandidate = createUser("CANDIDATE");
+        CandidateResume resume = new CandidateResume();
+        resume.setCandidate(resumeOwner);
+        resume.setFileName("private-resume.pdf");
+        resume.setContentType("application/pdf");
+        resume.setFileData(createValidPdf("Private Resume"));
+        candidateResumeRepository.saveAndFlush(resume);
+        String token = jwtService.generateToken(anotherCandidate);
+        mockMvc.perform(get("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void adminCannotAccessCandidateResumeManagement() throws Exception {
+        String token = createToken("ADMIN");
+        byte[] pdfData = createValidPdf("Admin Upload Attempt");
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile("file",
+                "resume.pdf", "application/pdf", pdfData);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart("/api/candidates/me/resume").file(file).header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/candidates/me/resume/download").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/candidates/me/resume").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void recruiterCannotDownloadResumeForAnotherRecruitersJob()
             throws Exception {
 
@@ -957,4 +1106,15 @@ class HirehubBackendApplicationTests {
                 .findFirst()
                 .orElseThrow();
     }
+
+    private byte[] createValidPdf(String title) throws Exception {
+        try (org.apache.pdfbox.pdmodel.PDDocument document = new org.apache.pdfbox.pdmodel.PDDocument();
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.getDocumentInformation().setTitle(title);
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
 }
