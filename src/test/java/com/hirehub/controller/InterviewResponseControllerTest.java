@@ -507,4 +507,84 @@ class InterviewResponseControllerTest {
         verify(interviewService)
                 .getCandidateInterviewFeedback(10L, 75L);
     }
+@Test
+void requestReschedule_shouldRejectReasonExceedingMaximumLength()
+        throws Exception {
+
+    RescheduleInterviewRequest request = createRescheduleRequest();
+    request.setRescheduleReason("A".repeat(1001));
+
+    mockMvc.perform(patch(BASE_URL + "/10/reschedule")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void completeInterview_shouldRejectMissingFeedback()
+        throws Exception {
+
+    CompleteInterviewRequest request = createCompleteRequest();
+    request.setRecruiterFeedback(null);
+
+    mockMvc.perform(patch(BASE_URL + "/10/complete")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void completeInterview_shouldRejectFeedbackExceedingMaximumLength()
+        throws Exception {
+
+    CompleteInterviewRequest request = createCompleteRequest();
+    request.setRecruiterFeedback("A".repeat(3001));
+
+    mockMvc.perform(patch(BASE_URL + "/10/complete")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void decideReschedule_shouldPassExplicitRejectionToService()
+        throws Exception {
+
+    RescheduleDecisionRequest request = createDecisionRequest();
+    request.setApproved(false);
+
+    when(authentication.getPrincipal()).thenReturn(42L);
+
+    when(interviewService.decideReschedule(
+            eq(10L),
+            eq(42L),
+            any(RescheduleDecisionRequest.class)))
+            .thenReturn(createInterviewResponse());
+
+    mockMvc.perform(patch(BASE_URL + "/10/reschedule-decision")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk());
+
+    ArgumentCaptor<RescheduleDecisionRequest> captor =
+            ArgumentCaptor.forClass(RescheduleDecisionRequest.class);
+
+    verify(interviewService).decideReschedule(
+            eq(10L),
+            eq(42L),
+            captor.capture());
+
+    assertEquals(Boolean.FALSE, captor.getValue().getApproved());
+}
+
 }

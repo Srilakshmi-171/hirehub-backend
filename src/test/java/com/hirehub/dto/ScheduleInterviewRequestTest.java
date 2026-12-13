@@ -46,6 +46,19 @@ class ScheduleInterviewRequestTest {
         return request;
     }
 
+    private ScheduleInterviewRequest createOfflineRequest() {
+        ScheduleInterviewRequest request = new ScheduleInterviewRequest();
+
+        request.setRoundNumber(1);
+        request.setInterviewTitle("Technical Interview");
+        request.setScheduledAt(LocalDateTime.now().plusDays(1));
+        request.setMode(InterviewMode.OFFLINE);
+        request.setVenueName("Main Office");
+        request.setVenueAddress("Hyderabad");
+
+        return request;
+    }
+
     @Test
     void validHttpsMeetingLinkShouldPass() {
         ScheduleInterviewRequest request =
@@ -101,5 +114,114 @@ class ScheduleInterviewRequestTest {
                 validator.validate(request);
 
         assertFalse(violations.isEmpty());
+    }
+
+    @Test
+    void missingRoundNumberShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setRoundNumber(null);
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void roundNumberBelowOneShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setRoundNumber(0);
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void blankInterviewTitleShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setInterviewTitle(" ");
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void missingScheduledAtShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setScheduledAt(null);
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void pastScheduledAtShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setScheduledAt(LocalDateTime.now().minusDays(1));
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void missingInterviewModeShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setMode(null);
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void interviewTitleExceedingMaximumLengthShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setInterviewTitle("A".repeat(151));
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void meetingLinkExceedingMaximumLengthShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+
+        request.setMeetingLink("https://" + "a".repeat(500) + ".com");
+
+        assertTrue(validator.validate(request).stream()
+                .anyMatch(violation ->
+                        violation.getPropertyPath().toString()
+                                .equals("meetingLink")
+                        && violation.getMessage().contains("500")));
+    }
+
+    @Test
+    void venueNameExceedingMaximumLengthShouldFail() {
+        ScheduleInterviewRequest request = createOfflineRequest();
+        request.setVenueName("A".repeat(201));
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void venueAddressExceedingMaximumLengthShouldFail() {
+        ScheduleInterviewRequest request = createOfflineRequest();
+        request.setVenueAddress("A".repeat(501));
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void instructionsExceedingMaximumLengthShouldFail() {
+        ScheduleInterviewRequest request = createOnlineRequest(
+                "https://meet.example.com/room123");
+        request.setInstructions("A".repeat(2001));
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void validOfflineInterviewDetailsShouldPass() {
+        ScheduleInterviewRequest request = createOfflineRequest();
+
+        assertTrue(validator.validate(request).isEmpty());
     }
 }

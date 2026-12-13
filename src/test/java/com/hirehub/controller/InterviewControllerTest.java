@@ -317,4 +317,87 @@ class InterviewControllerTest {
         verify(interviewService)
                 .getInterviewsForApplication(100L, 42L);
     }
+@Test
+void scheduleInterview_shouldRejectMissingScheduledAt()
+        throws Exception {
+
+    ScheduleInterviewRequest request = createValidRequest();
+    request.setScheduledAt(null);
+
+    mockMvc.perform(post(BASE_URL + "/100/interviews")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void scheduleInterview_shouldRejectMissingMode()
+        throws Exception {
+
+    ScheduleInterviewRequest request = createValidRequest();
+    request.setMode(null);
+
+    mockMvc.perform(post(BASE_URL + "/100/interviews")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void scheduleInterview_shouldRejectRoundNumberBelowOne()
+        throws Exception {
+
+    ScheduleInterviewRequest request = createValidRequest();
+    request.setRoundNumber(0);
+
+    mockMvc.perform(post(BASE_URL + "/100/interviews")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void scheduleInterview_shouldRejectOfflineInterviewWithoutVenueAddress()
+        throws Exception {
+
+    ScheduleInterviewRequest request = createValidRequest();
+    request.setMode(InterviewMode.OFFLINE);
+    request.setMeetingLink(null);
+    request.setVenueName("Office");
+    request.setVenueAddress(null);
+
+    mockMvc.perform(post(BASE_URL + "/100/interviews")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
+@Test
+void scheduleInterview_shouldRejectMissingInterviewTitle()
+        throws Exception {
+
+    ScheduleInterviewRequest request = createValidRequest();
+    request.setInterviewTitle(null);
+
+    mockMvc.perform(post(BASE_URL + "/100/interviews")
+                    .principal(authentication)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isBadRequest());
+
+    verifyNoInteractions(interviewService);
+}
+
 }
