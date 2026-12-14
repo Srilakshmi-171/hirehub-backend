@@ -1,7 +1,9 @@
 
 package com.hirehub.controller;
+import com.hirehub.exception.CandidatePreferenceNotFoundException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -171,4 +173,100 @@ class JobRecommendationControllerTest {
 
         verifyNoMoreInteractions(recommendationService);
     }
+    // 5. Return multiple recommendations successfully
+
+    @Test
+    void getRecommendations_shouldReturnMultipleRecommendations()
+            throws Exception {
+
+        when(authentication.getPrincipal()).thenReturn(75L);
+
+        JobRecommendationResponse first = createRecommendation();
+
+        JobRecommendationResponse second = createRecommendation();
+        second.setJobId(102L);
+        second.setTitle("Java Developer");
+        second.setCompanyName("XYZ Technologies");
+
+        when(recommendationService.getRecommendations(75L))
+                .thenReturn(List.of(first, second));
+
+        mockMvc.perform(get(BASE_URL)
+                        .principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].jobId").value(101))
+                .andExpect(jsonPath("$[1].jobId").value(102))
+                .andExpect(jsonPath("$[1].title")
+                        .value("Java Developer"))
+                .andExpect(jsonPath("$[1].companyName")
+                        .value("XYZ Technologies"));
+
+        verify(recommendationService)
+                .getRecommendations(75L);
+    }
+
+    // 6. Return all recommendation response fields correctly
+
+    @Test
+    void getRecommendations_shouldReturnAllResponseFields()
+            throws Exception {
+
+        when(authentication.getPrincipal()).thenReturn(75L);
+
+        when(recommendationService.getRecommendations(75L))
+                .thenReturn(List.of(createRecommendation()));
+
+        mockMvc.perform(get(BASE_URL)
+                        .principal(authentication))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].jobId").value(101))
+                .andExpect(jsonPath("$[0].title")
+                        .value("Java Backend Developer"))
+                .andExpect(jsonPath("$[0].companyName")
+                        .value("ABC Technologies"))
+                .andExpect(jsonPath("$[0].location")
+                        .value("Hyderabad"))
+                .andExpect(jsonPath("$[0].requiredSkills.length()")
+                        .value(3))
+                .andExpect(jsonPath("$[0].requiredSkills[0]")
+                        .value("Java"))
+                .andExpect(jsonPath("$[0].salary").value(600000))
+                .andExpect(jsonPath("$[0].experienceLevel")
+                        .value("Fresher"))
+                .andExpect(jsonPath("$[0].createdAt")
+                        .value("2026-12-01T10:30:00"))
+                .andExpect(jsonPath("$[0].skillsScore").value(90))
+                .andExpect(jsonPath("$[0].locationScore").value(100))
+                .andExpect(jsonPath("$[0].experienceScore").value(95))
+                .andExpect(jsonPath("$[0].matchPercentage").value(95))
+                .andExpect(jsonPath("$[0].applied").value(false))
+                .andExpect(jsonPath("$[0].saved").value(true))
+                .andExpect(jsonPath("$[0].new").value(true));
+    }
+
+    // 7. Propagate service exception
+
+    @Test
+    void getRecommendations_shouldPropagatePreferenceNotFoundException() {
+
+        when(authentication.getPrincipal()).thenReturn(75L);
+
+        when(recommendationService.getRecommendations(75L))
+                .thenThrow(new CandidatePreferenceNotFoundException(
+                        "Candidate preferences not found"));
+
+        CandidatePreferenceNotFoundException exception =
+                assertThrows(
+                        CandidatePreferenceNotFoundException.class,
+                        () -> controller.getRecommendations(authentication));
+
+        assertEquals(
+                "Candidate preferences not found",
+                exception.getMessage());
+
+        verify(recommendationService)
+                .getRecommendations(75L);
+    }
+
 }
