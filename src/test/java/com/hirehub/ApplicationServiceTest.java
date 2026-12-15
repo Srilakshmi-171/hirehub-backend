@@ -38,582 +38,601 @@ import com.hirehub.service.NotificationService;
 @ExtendWith(MockitoExtension.class)
 class ApplicationServiceTest {
 
-    @Mock
-    private ApplicationRepository applicationRepository;
-
-    @Mock
-    private ApplicationStatusHistoryRepository historyRepository;
-
-    @Mock
-    private UserRepository userRepository;
-
-    @Mock
-    private JobService jobService;
-
-    @Mock
-    private JobRepository jobRepository;
-
-    @Mock
-    private NotificationService notificationService;
-
-    @Mock
-    private EmailService emailService;
-
-    @InjectMocks
-    private ApplicationService applicationService;
-
-    private User createCandidate() {
-        User candidate = new User();
-        candidate.setId(10L);
-        candidate.setName("Test Candidate");
-        candidate.setEmail("candidate@example.com");
-        candidate.setRole("CANDIDATE");
-        return candidate;
-    }
-
-    private User createRecruiter() {
-        User recruiter = new User();
-        recruiter.setId(20L);
-        recruiter.setName("Test Recruiter");
-        recruiter.setEmail("recruiter@example.com");
-        recruiter.setRole("RECRUITER");
-        return recruiter;
-    }
-
-    private Job createJob() {
-        Job job = new Job();
-        job.setId(100L);
-        job.setTitle("Java Developer");
-        job.setCompanyName("Test Company");
-        job.setLocation("Hyderabad");
-        job.setStatus(JobStatus.OPEN);
-        job.setRecruiter(createRecruiter());
-        return job;
-    }
-
-    private Application createApplication(ApplicationStatus status) {
-        Application application = new Application();
-        application.setId(200L);
-        application.setCandidate(createCandidate());
-        application.setJob(createJob());
-        application.setStatus(status);
-        return application;
-    }
-
-    private void mockSaveApplication() {
-        when(applicationRepository.save(any(Application.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-    }
-
-    // --------------------------------------------------
-    // 1. applyForJob()
-    // --------------------------------------------------
-
-    @Test
-    void applyForJobSuccessfully() {
-        Job job = createJob();
-        User candidate = createCandidate();
-
-        when(jobService.getJobById(100L)).thenReturn(job);
-        when(userRepository.findById(10L)).thenReturn(Optional.of(candidate));
-        when(applicationRepository.existsByCandidateIdAndJobId(10L, 100L))
-                .thenReturn(false);
-        mockSaveApplication();
-
-        Application result = applicationService.applyForJob(100L, 10L);
-
-        assertEquals(ApplicationStatus.APPLIED, result.getStatus());
-        assertEquals(candidate, result.getCandidate());
-        assertEquals(job, result.getJob());
-
-        verify(applicationRepository).save(any(Application.class));
-        verify(historyRepository).save(any());
-        verify(notificationService).createNotification(
-                eq(job.getRecruiter()), anyString(), eq("APPLICATION"));
-        verify(emailService).sendHtmlEmail(
-                eq(candidate.getEmail()), anyString(), anyString());
-    }
-
-    @Test
-    void applyForJobWhenJobIsNotOpen() {
-        Job job = createJob();
-        job.setStatus(null);
-
-        when(jobService.getJobById(100L)).thenReturn(job);
+	@Mock
+	private ApplicationRepository applicationRepository;
+
+	@Mock
+	private ApplicationStatusHistoryRepository historyRepository;
+
+	@Mock
+	private UserRepository userRepository;
+
+	@Mock
+	private JobService jobService;
+
+	@Mock
+	private JobRepository jobRepository;
+
+	@Mock
+	private NotificationService notificationService;
+
+	@Mock
+	private EmailService emailService;
+
+	@InjectMocks
+	private ApplicationService applicationService;
+
+	private User createCandidate() {
+		User candidate = new User();
+		candidate.setId(10L);
+		candidate.setName("Test Candidate");
+		candidate.setEmail("candidate@example.com");
+		candidate.setRole("CANDIDATE");
+		return candidate;
+	}
+
+	private User createRecruiter() {
+		User recruiter = new User();
+		recruiter.setId(20L);
+		recruiter.setName("Test Recruiter");
+		recruiter.setEmail("recruiter@example.com");
+		recruiter.setRole("RECRUITER");
+		return recruiter;
+	}
+
+	private Job createJob() {
+		Job job = new Job();
+		job.setId(100L);
+		job.setTitle("Java Developer");
+		job.setCompanyName("Test Company");
+		job.setLocation("Hyderabad");
+		job.setStatus(JobStatus.OPEN);
+		job.setRecruiter(createRecruiter());
+		return job;
+	}
+
+	private Application createApplication(ApplicationStatus status) {
+		Application application = new Application();
+		application.setId(200L);
+		application.setCandidate(createCandidate());
+		application.setJob(createJob());
+		application.setStatus(status);
+		return application;
+	}
+
+	private void mockSaveApplication() {
+		when(applicationRepository.save(any(Application.class))).thenAnswer(invocation -> invocation.getArgument(0));
+	}
+
+	// --------------------------------------------------
+	// 1. applyForJob()
+	// --------------------------------------------------
+
+	@Test
+	void applyForJobSuccessfully() {
+		Job job = createJob();
+		User candidate = createCandidate();
+
+		when(jobService.getJobById(100L)).thenReturn(job);
+		when(userRepository.findById(10L)).thenReturn(Optional.of(candidate));
+		when(applicationRepository.existsByCandidateIdAndJobId(10L, 100L)).thenReturn(false);
+		mockSaveApplication();
+
+		Application result = applicationService.applyForJob(100L, 10L);
+
+		assertEquals(ApplicationStatus.APPLIED, result.getStatus());
+		assertEquals(candidate, result.getCandidate());
+		assertEquals(job, result.getJob());
+
+		verify(applicationRepository).save(any(Application.class));
+		verify(historyRepository).save(any());
+		verify(notificationService).createNotification(eq(job.getRecruiter()), anyString(), eq("APPLICATION"));
+		verify(emailService).sendHtmlEmail(eq(candidate.getEmail()), anyString(), anyString());
+	}
 
-        assertThrows(JobNotOpenException.class,
-                () -> applicationService.applyForJob(100L, 10L));
+	@Test
+	void applyForJobWhenJobIsNotOpen() {
+		Job job = createJob();
+		job.setStatus(null);
 
-        verify(userRepository, never()).findById(anyLong());
-        verify(applicationRepository, never()).save(any());
-    }
+		when(jobService.getJobById(100L)).thenReturn(job);
 
-    @Test
-    void applyForJobWhenCandidateDoesNotExist() {
-        when(jobService.getJobById(100L)).thenReturn(createJob());
-        when(userRepository.findById(10L)).thenReturn(Optional.empty());
+		assertThrows(JobNotOpenException.class, () -> applicationService.applyForJob(100L, 10L));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> applicationService.applyForJob(100L, 10L));
+		verify(userRepository, never()).findById(anyLong());
+		verify(applicationRepository, never()).save(any());
+	}
 
-        verify(applicationRepository, never()).save(any());
-    }
+	@Test
+	void applyForJobWhenCandidateDoesNotExist() {
+		when(jobService.getJobById(100L)).thenReturn(createJob());
+		when(userRepository.findById(10L)).thenReturn(Optional.empty());
 
-    @Test
-    void applyForJobWhenCandidateAlreadyApplied() {
-        when(jobService.getJobById(100L)).thenReturn(createJob());
-        when(userRepository.findById(10L))
-                .thenReturn(Optional.of(createCandidate()));
-        when(applicationRepository.existsByCandidateIdAndJobId(10L, 100L))
-                .thenReturn(true);
+		assertThrows(IllegalArgumentException.class, () -> applicationService.applyForJob(100L, 10L));
 
-        assertThrows(DuplicateApplicationException.class,
-                () -> applicationService.applyForJob(100L, 10L));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        verify(applicationRepository, never()).save(any());
-        verify(notificationService, never())
-                .createNotification(any(), anyString(), anyString());
-        verify(emailService, never())
-                .sendHtmlEmail(anyString(), anyString(), anyString());
-    }
+	@Test
+	void applyForJobWhenCandidateAlreadyApplied() {
+		when(jobService.getJobById(100L)).thenReturn(createJob());
+		when(userRepository.findById(10L)).thenReturn(Optional.of(createCandidate()));
+		when(applicationRepository.existsByCandidateIdAndJobId(10L, 100L)).thenReturn(true);
 
-    // --------------------------------------------------
-    // 2. updateApplicationStatus()
-    // --------------------------------------------------
+		assertThrows(DuplicateApplicationException.class, () -> applicationService.applyForJob(100L, 10L));
 
-    @Test
-    void updateApplicationStatusSuccessfully() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
-        mockSaveApplication();
+		verify(applicationRepository, never()).save(any());
+		verify(notificationService, never()).createNotification(any(), anyString(), anyString());
+		verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+	}
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+	// --------------------------------------------------
+	// 2. updateApplicationStatus()
+	// --------------------------------------------------
 
-        Application result = applicationService.updateApplicationStatus(
-                200L, 20L, ApplicationStatus.SHORTLISTED);
+	@Test
+	void updateApplicationStatusSuccessfully() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.SHORTLISTED, result.getStatus());
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-        verify(applicationRepository).save(application);
-        verify(historyRepository).save(any());
-        verify(notificationService).createNotification(
-                eq(application.getCandidate()), anyString(), eq("STATUS_UPDATE"));
-        verify(emailService).sendHtmlEmail(
-                eq(application.getCandidate().getEmail()), anyString(), anyString());
-    }
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.SHORTLISTED);
 
-    @Test
-    void updateApplicationStatusWhenApplicationDoesNotExist() {
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.empty());
+		assertEquals(ApplicationStatus.SHORTLISTED, result.getStatus());
 
-        assertThrows(ApplicationNotFoundException.class,
-                () -> applicationService.updateApplicationStatus(
-                        200L, 20L, ApplicationStatus.SHORTLISTED));
+		verify(applicationRepository).save(application);
+		verify(historyRepository).save(any());
+		verify(notificationService).createNotification(eq(application.getCandidate()), anyString(),
+				eq("STATUS_UPDATE"));
+		verify(emailService).sendHtmlEmail(eq(application.getCandidate().getEmail()), anyString(), anyString());
+	}
 
-        verify(applicationRepository, never()).save(any());
-    }
+	@Test
+	void updateApplicationStatusWhenApplicationDoesNotExist() {
+		when(applicationRepository.findById(200L)).thenReturn(Optional.empty());
 
-    @Test
-    void updateApplicationStatusWhenRecruiterDoesNotOwnJob() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertThrows(ApplicationNotFoundException.class,
+				() -> applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.SHORTLISTED));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(AccessDeniedException.class,
-                () -> applicationService.updateApplicationStatus(
-                        200L, 999L, ApplicationStatus.SHORTLISTED));
+	@Test
+	void updateApplicationStatusWhenRecruiterDoesNotOwnJob() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void updateApplicationStatusWhenNewStatusIsNull() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertThrows(AccessDeniedException.class,
+				() -> applicationService.updateApplicationStatus(200L, 999L, ApplicationStatus.SHORTLISTED));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.updateApplicationStatus(
-                        200L, 20L, null));
+	@Test
+	void updateApplicationStatusWhenNewStatusIsNull() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void updateApplicationStatusWhenStatusIsUnchanged() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertThrows(ResponseStatusException.class, () -> applicationService.updateApplicationStatus(200L, 20L, null));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        Application result = applicationService.updateApplicationStatus(
-                200L, 20L, ApplicationStatus.APPLIED);
+	@Test
+	void updateApplicationStatusWhenStatusIsUnchanged() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        assertEquals(ApplicationStatus.APPLIED, result.getStatus());
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-        verify(applicationRepository, never()).save(any());
-        verify(historyRepository, never()).save(any());
-        verify(notificationService, never())
-                .createNotification(any(), anyString(), anyString());
-        verify(emailService, never())
-                .sendHtmlEmail(anyString(), anyString(), anyString());
-    }
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.APPLIED);
 
-    @Test
-    void updateApplicationStatusWhenTransitionIsInvalid() {
-        Application application = createApplication(ApplicationStatus.SELECTED);
+		assertEquals(ApplicationStatus.APPLIED, result.getStatus());
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+		verify(historyRepository, never()).save(any());
+		verify(notificationService, never()).createNotification(any(), anyString(), anyString());
+		verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.updateApplicationStatus(
-                        200L, 20L, ApplicationStatus.APPLIED));
+	@Test
+	void updateApplicationStatusWhenTransitionIsInvalid() {
+		Application application = createApplication(ApplicationStatus.SELECTED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void updateApplicationStatusAllowsAppliedToInterview() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
-        mockSaveApplication();
+		assertThrows(ResponseStatusException.class,
+				() -> applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.APPLIED));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        Application result = applicationService.updateApplicationStatus(
-                200L, 20L, ApplicationStatus.INTERVIEW);
+	@Test
+	void updateApplicationStatusAllowsAppliedToInterview() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void updateApplicationStatusAllowsInterviewToSelected() {
-        Application application = createApplication(ApplicationStatus.INTERVIEW);
-        mockSaveApplication();
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.INTERVIEW);
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
+	}
 
-        Application result = applicationService.updateApplicationStatus(
-                200L, 20L, ApplicationStatus.SELECTED);
+	@Test
+	void updateApplicationStatusAllowsInterviewToSelected() {
+		Application application = createApplication(ApplicationStatus.INTERVIEW);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.SELECTED, result.getStatus());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    // --------------------------------------------------
-    // 3. getMyApplications()
-    // --------------------------------------------------
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.SELECTED);
 
-    @Test
-    void getMyApplicationsSuccessfully() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertEquals(ApplicationStatus.SELECTED, result.getStatus());
+	}
 
-        when(userRepository.findById(10L))
-        .thenReturn(Optional.of(createCandidate()));
+	// --------------------------------------------------
+	// 3. getMyApplications()
+	// --------------------------------------------------
 
-        when(applicationRepository.findByCandidateIdWithJob(10L))
-        .thenReturn(List.of(application));
+	@Test
+	void getMyApplicationsSuccessfully() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        var result = applicationService.getMyApplications(10L);
+		when(userRepository.findById(10L)).thenReturn(Optional.of(createCandidate()));
 
-        assertEquals(1, result.size());
-        assertEquals(200L, result.get(0).getApplicationId());
-        assertEquals(100L, result.get(0).getJobId());
-        assertEquals("Java Developer", result.get(0).getJobTitle());
-        assertEquals("Test Company", result.get(0).getCompanyName());
-        assertEquals("Hyderabad", result.get(0).getLocation());
-        assertEquals(ApplicationStatus.APPLIED, result.get(0).getStatus());
-    }
+		when(applicationRepository.findByCandidateIdWithJob(10L)).thenReturn(List.of(application));
 
-    @Test
-    void getMyApplicationsWhenNoApplicationsExist() {
-        when(userRepository.findById(10L))
-        .thenReturn(Optional.of(createCandidate()));
-        when(applicationRepository.findByCandidateIdWithJob(10L))
-                .thenReturn(List.of());
+		var result = applicationService.getMyApplications(10L);
 
-        var result = applicationService.getMyApplications(10L);
+		assertEquals(1, result.size());
+		assertEquals(200L, result.get(0).getApplicationId());
+		assertEquals(100L, result.get(0).getJobId());
+		assertEquals("Java Developer", result.get(0).getJobTitle());
+		assertEquals("Test Company", result.get(0).getCompanyName());
+		assertEquals("Hyderabad", result.get(0).getLocation());
+		assertEquals(ApplicationStatus.APPLIED, result.get(0).getStatus());
+	}
 
-        assertTrue(result.isEmpty());
-    }
+	@Test
+	void getMyApplicationsWhenNoApplicationsExist() {
+		when(userRepository.findById(10L)).thenReturn(Optional.of(createCandidate()));
+		when(applicationRepository.findByCandidateIdWithJob(10L)).thenReturn(List.of());
 
-    // --------------------------------------------------
-    // 4. withdrawApplication()
-    // --------------------------------------------------
+		var result = applicationService.getMyApplications(10L);
 
-    @Test
-    void withdrawApplicationSuccessfully() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
-        mockSaveApplication();
+		assertTrue(result.isEmpty());
+	}
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+	// --------------------------------------------------
+	// 4. withdrawApplication()
+	// --------------------------------------------------
 
-        Application result = applicationService.withdrawApplication(200L, 10L);
+	@Test
+	void withdrawApplicationSuccessfully() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.WITHDRAWN, result.getStatus());
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-        verify(applicationRepository).save(application);
-        verify(historyRepository).save(any());
-        verify(notificationService).createNotification(
-                eq(application.getJob().getRecruiter()),
-                anyString(),
-                eq("WITHDRAWAL"));
-    }
+		Application result = applicationService.withdrawApplication(200L, 10L);
 
-    @Test
-    void withdrawApplicationWhenApplicationDoesNotExist() {
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.empty());
+		assertEquals(ApplicationStatus.WITHDRAWN, result.getStatus());
 
-        assertThrows(ApplicationNotFoundException.class,
-                () -> applicationService.withdrawApplication(200L, 10L));
+		verify(applicationRepository).save(application);
+		verify(historyRepository).save(any());
+		verify(notificationService).createNotification(eq(application.getJob().getRecruiter()), anyString(),
+				eq("WITHDRAWAL"));
+	}
 
-        verify(applicationRepository, never()).save(any());
-    }
+	@Test
+	void withdrawApplicationWhenApplicationDoesNotExist() {
+		when(applicationRepository.findById(200L)).thenReturn(Optional.empty());
 
-    @Test
-    void withdrawApplicationWhenCandidateDoesNotOwnApplication() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertThrows(ApplicationNotFoundException.class, () -> applicationService.withdrawApplication(200L, 10L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(AccessDeniedException.class,
-                () -> applicationService.withdrawApplication(200L, 999L));
+	@Test
+	void withdrawApplicationWhenCandidateDoesNotOwnApplication() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void withdrawApplicationWhenStatusIsSelected() {
-        Application application = createApplication(ApplicationStatus.SELECTED);
+		assertThrows(AccessDeniedException.class, () -> applicationService.withdrawApplication(200L, 999L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.withdrawApplication(200L, 10L));
+	@Test
+	void withdrawApplicationWhenStatusIsSelected() {
+		Application application = createApplication(ApplicationStatus.SELECTED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void withdrawApplicationWhenStatusIsRejected() {
-        Application application = createApplication(ApplicationStatus.REJECTED);
+		assertThrows(ResponseStatusException.class, () -> applicationService.withdrawApplication(200L, 10L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.withdrawApplication(200L, 10L));
+	@Test
+	void withdrawApplicationWhenStatusIsRejected() {
+		Application application = createApplication(ApplicationStatus.REJECTED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void withdrawApplicationWhenAlreadyWithdrawn() {
-        Application application = createApplication(ApplicationStatus.WITHDRAWN);
+		assertThrows(ResponseStatusException.class, () -> applicationService.withdrawApplication(200L, 10L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.withdrawApplication(200L, 10L));
+	@Test
+	void withdrawApplicationWhenAlreadyWithdrawn() {
+		Application application = createApplication(ApplicationStatus.WITHDRAWN);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    // --------------------------------------------------
-    // 5. getApplicantsForJob()
-    // --------------------------------------------------
+		assertThrows(ResponseStatusException.class, () -> applicationService.withdrawApplication(200L, 10L));
 
-    @Test
-    void getApplicantsForJobSuccessfully() {
-        Job job = createJob();
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		verify(applicationRepository, never()).save(any());
+	}
 
-        when(jobRepository.findById(100L))
-        .thenReturn(Optional.of(job));
+	// --------------------------------------------------
+	// 5. getApplicantsForJob()
+	// --------------------------------------------------
 
-        when(applicationRepository.findByJobIdWithJob(100L))
-        .thenReturn(List.of(application));
+	@Test
+	void getApplicantsForJobSuccessfully() {
+		Job job = createJob();
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        var result = applicationService.getApplicantsForJob(100L, 20L);
+		when(jobRepository.findById(100L)).thenReturn(Optional.of(job));
 
-        assertEquals(1, result.size());
-        assertEquals(200L, result.get(0).getApplicationId());
-        assertEquals("Java Developer", result.get(0).getJobTitle());
-    }
+		when(applicationRepository.findByJobIdWithJob(100L)).thenReturn(List.of(application));
 
-    @Test
-    void getApplicantsForJobWhenJobDoesNotExist() {
-        when(jobRepository.findById(100L)).thenReturn(Optional.empty());
+		var result = applicationService.getApplicantsForJob(100L, 20L);
 
-        assertThrows(JobNotFoundException.class,
-                () -> applicationService.getApplicantsForJob(100L, 20L));
+		assertEquals(1, result.size());
+		assertEquals(200L, result.get(0).getApplicationId());
+		assertEquals("Java Developer", result.get(0).getJobTitle());
+	}
 
-        verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
-    }
+	@Test
+	void getApplicantsForJobWhenJobDoesNotExist() {
+		when(jobRepository.findById(100L)).thenReturn(Optional.empty());
 
-    @Test
-    void getApplicantsForJobWhenRecruiterDoesNotOwnJob() {
-        when(jobRepository.findById(100L))
-                .thenReturn(Optional.of(createJob()));
+		assertThrows(JobNotFoundException.class, () -> applicationService.getApplicantsForJob(100L, 20L));
 
-        assertThrows(AccessDeniedException.class,
-                () -> applicationService.getApplicantsForJob(100L, 999L));
+		verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
+	}
 
-        verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
-    }
+	@Test
+	void getApplicantsForJobWhenRecruiterDoesNotOwnJob() {
+		when(jobRepository.findById(100L)).thenReturn(Optional.of(createJob()));
 
-    @Test
-    void getApplicantsForJobWhenNoApplicantsExist() {
-        when(jobRepository.findById(100L))
-                .thenReturn(Optional.of(createJob()));
+		assertThrows(AccessDeniedException.class, () -> applicationService.getApplicantsForJob(100L, 999L));
 
-        when(applicationRepository.findByJobIdWithJob(100L))
-                .thenReturn(List.of());
+		verify(applicationRepository, never()).findByJobIdWithJob(anyLong());
+	}
 
-        var result = applicationService.getApplicantsForJob(100L, 20L);
+	@Test
+	void getApplicantsForJobWhenNoApplicantsExist() {
+		when(jobRepository.findById(100L)).thenReturn(Optional.of(createJob()));
 
-        assertTrue(result.isEmpty());
-    }
+		when(applicationRepository.findByJobIdWithJob(100L)).thenReturn(List.of());
 
-    // --------------------------------------------------
-    // 6. getApplicationCountsByStatus()
-    // --------------------------------------------------
+		var result = applicationService.getApplicantsForJob(100L, 20L);
 
-    @Test
-    void getApplicationCountsByStatusSuccessfully() {
-        when(applicationRepository.countApplicationsByStatusForRecruiter(20L))
-                .thenReturn(List.of(
-                        new Object[] { ApplicationStatus.APPLIED, 5L },
-                        new Object[] { ApplicationStatus.SHORTLISTED, 3L },
-                        new Object[] { ApplicationStatus.INTERVIEW, 2L }
-                ));
+		assertTrue(result.isEmpty());
+	}
 
-        Map<ApplicationStatus, Long> result =
-                applicationService.getApplicationCountsByStatus(20L);
+	// --------------------------------------------------
+	// 6. getApplicationCountsByStatus()
+	// --------------------------------------------------
 
-        assertEquals(5L, result.get(ApplicationStatus.APPLIED));
-        assertEquals(3L, result.get(ApplicationStatus.SHORTLISTED));
-        assertEquals(2L, result.get(ApplicationStatus.INTERVIEW));
-        assertEquals(0L, result.get(ApplicationStatus.SELECTED));
-        assertEquals(0L, result.get(ApplicationStatus.REJECTED));
-        assertEquals(0L, result.get(ApplicationStatus.WITHDRAWN));
-    }
+	@Test
+	void getApplicationCountsByStatusSuccessfully() {
+		when(applicationRepository.countApplicationsByStatusForRecruiter(20L)).thenReturn(List.of(
+				new Object[] { ApplicationStatus.APPLIED, 5L }, new Object[] { ApplicationStatus.SHORTLISTED, 3L },
+				new Object[] { ApplicationStatus.INTERVIEW, 2L }));
 
-    @Test
-    void getApplicationCountsByStatusWhenNoApplicationsExist() {
-        when(applicationRepository.countApplicationsByStatusForRecruiter(20L))
-                .thenReturn(List.of());
+		Map<ApplicationStatus, Long> result = applicationService.getApplicationCountsByStatus(20L);
 
-        Map<ApplicationStatus, Long> result =
-                applicationService.getApplicationCountsByStatus(20L);
+		assertEquals(5L, result.get(ApplicationStatus.APPLIED));
+		assertEquals(3L, result.get(ApplicationStatus.SHORTLISTED));
+		assertEquals(2L, result.get(ApplicationStatus.INTERVIEW));
+		assertEquals(0L, result.get(ApplicationStatus.SELECTED));
+		assertEquals(0L, result.get(ApplicationStatus.REJECTED));
+		assertEquals(0L, result.get(ApplicationStatus.WITHDRAWN));
+	}
 
-        for (ApplicationStatus status : ApplicationStatus.values()) {
-            assertEquals(0L, result.get(status));
-        }
-    }
+	@Test
+	void getApplicationCountsByStatusWhenNoApplicationsExist() {
+		when(applicationRepository.countApplicationsByStatusForRecruiter(20L)).thenReturn(List.of());
 
-    // --------------------------------------------------
-    // 7. markApplicationAsInterview()
-    // --------------------------------------------------
+		Map<ApplicationStatus, Long> result = applicationService.getApplicationCountsByStatus(20L);
 
-    @Test
-    void markApplicationAsInterviewSuccessfullyFromApplied() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
-        mockSaveApplication();
+		for (ApplicationStatus status : ApplicationStatus.values()) {
+			assertEquals(0L, result.get(status));
+		}
+	}
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+	// --------------------------------------------------
+	// 7. markApplicationAsInterview()
+	// --------------------------------------------------
 
-        Application result =
-                applicationService.markApplicationAsInterview(200L, 20L);
+	@Test
+	void markApplicationAsInterviewSuccessfullyFromApplied() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-        verify(applicationRepository).save(application);
-        verify(historyRepository).save(any());
-        verify(notificationService).createNotification(
-                eq(application.getCandidate()), anyString(), eq("STATUS_UPDATE"));
-        verify(emailService).sendHtmlEmail(
-                eq(application.getCandidate().getEmail()), anyString(), anyString());
-    }
+		Application result = applicationService.markApplicationAsInterview(200L, 20L);
 
-    @Test
-    void markApplicationAsInterviewSuccessfullyFromShortlisted() {
-        Application application = createApplication(ApplicationStatus.SHORTLISTED);
-        mockSaveApplication();
+		assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository).save(application);
+		verify(historyRepository).save(any());
+		verify(notificationService).createNotification(eq(application.getCandidate()), anyString(),
+				eq("STATUS_UPDATE"));
+		verify(emailService).sendHtmlEmail(eq(application.getCandidate().getEmail()), anyString(), anyString());
+	}
 
-        Application result =
-                applicationService.markApplicationAsInterview(200L, 20L);
+	@Test
+	void markApplicationAsInterviewSuccessfullyFromShortlisted() {
+		Application application = createApplication(ApplicationStatus.SHORTLISTED);
+		mockSaveApplication();
 
-        assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void markApplicationAsInterviewWhenAlreadyInInterview() {
-        Application application = createApplication(ApplicationStatus.INTERVIEW);
+		Application result = applicationService.markApplicationAsInterview(200L, 20L);
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
+	}
 
-        Application result =
-                applicationService.markApplicationAsInterview(200L, 20L);
+	@Test
+	void markApplicationAsInterviewWhenAlreadyInInterview() {
+		Application application = createApplication(ApplicationStatus.INTERVIEW);
 
-        assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-        verify(applicationRepository, never()).save(any());
-        verify(historyRepository, never()).save(any());
-        verify(notificationService, never())
-                .createNotification(any(), anyString(), anyString());
-        verify(emailService, never())
-                .sendHtmlEmail(anyString(), anyString(), anyString());
-    }
+		Application result = applicationService.markApplicationAsInterview(200L, 20L);
 
-    @Test
-    void markApplicationAsInterviewWhenApplicationDoesNotExist() {
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.empty());
+		assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
 
-        assertThrows(ApplicationNotFoundException.class,
-                () -> applicationService.markApplicationAsInterview(200L, 20L));
+		verify(applicationRepository, never()).save(any());
+		verify(historyRepository, never()).save(any());
+		verify(notificationService, never()).createNotification(any(), anyString(), anyString());
+		verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+	}
 
-        verify(applicationRepository, never()).save(any());
-    }
+	@Test
+	void markApplicationAsInterviewWhenApplicationDoesNotExist() {
+		when(applicationRepository.findById(200L)).thenReturn(Optional.empty());
 
-    @Test
-    void markApplicationAsInterviewWhenRecruiterDoesNotOwnJob() {
-        Application application = createApplication(ApplicationStatus.APPLIED);
+		assertThrows(ApplicationNotFoundException.class,
+				() -> applicationService.markApplicationAsInterview(200L, 20L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(AccessDeniedException.class,
-                () -> applicationService.markApplicationAsInterview(200L, 999L));
+	@Test
+	void markApplicationAsInterviewWhenRecruiterDoesNotOwnJob() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
 
-    @Test
-    void markApplicationAsInterviewWhenCurrentStatusIsInvalid() {
-        Application application = createApplication(ApplicationStatus.SELECTED);
+		assertThrows(AccessDeniedException.class, () -> applicationService.markApplicationAsInterview(200L, 999L));
 
-        when(applicationRepository.findById(200L))
-                .thenReturn(Optional.of(application));
+		verify(applicationRepository, never()).save(any());
+	}
 
-        assertThrows(ResponseStatusException.class,
-                () -> applicationService.markApplicationAsInterview(200L, 20L));
+	@Test
+	void markApplicationAsInterviewWhenCurrentStatusIsInvalid() {
+		Application application = createApplication(ApplicationStatus.SELECTED);
 
-        verify(applicationRepository, never()).save(any());
-    }
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		assertThrows(ResponseStatusException.class, () -> applicationService.markApplicationAsInterview(200L, 20L));
+
+		verify(applicationRepository, never()).save(any());
+	}
+
+	@Test
+	void updateApplicationStatusAllowsAppliedToRejected() {
+		Application application = createApplication(ApplicationStatus.APPLIED);
+		mockSaveApplication();
+
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.REJECTED);
+
+		assertEquals(ApplicationStatus.REJECTED, result.getStatus());
+		verify(applicationRepository).save(application);
+	}
+
+	@Test
+	void updateApplicationStatusAllowsShortlistedToInterview() {
+		Application application = createApplication(ApplicationStatus.SHORTLISTED);
+		mockSaveApplication();
+
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.INTERVIEW);
+
+		assertEquals(ApplicationStatus.INTERVIEW, result.getStatus());
+		verify(applicationRepository).save(application);
+	}
+
+	@Test
+	void updateApplicationStatusAllowsShortlistedToRejected() {
+		Application application = createApplication(ApplicationStatus.SHORTLISTED);
+		mockSaveApplication();
+
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.REJECTED);
+
+		assertEquals(ApplicationStatus.REJECTED, result.getStatus());
+		verify(applicationRepository).save(application);
+	}
+
+	@Test
+	void updateApplicationStatusAllowsInterviewToRejected() {
+		Application application = createApplication(ApplicationStatus.INTERVIEW);
+		mockSaveApplication();
+
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		Application result = applicationService.updateApplicationStatus(200L, 20L, ApplicationStatus.REJECTED);
+
+		assertEquals(ApplicationStatus.REJECTED, result.getStatus());
+		verify(applicationRepository).save(application);
+	}
+
+	@Test
+	void updateApplicationStatusRejectsAppliedToSelected() {
+		assertInvalidApplicationStatusTransition(ApplicationStatus.APPLIED, ApplicationStatus.SELECTED);
+	}
+
+	@Test
+	void updateApplicationStatusRejectsShortlistedToSelected() {
+		assertInvalidApplicationStatusTransition(ApplicationStatus.SHORTLISTED, ApplicationStatus.SELECTED);
+	}
+
+	@Test
+	void updateApplicationStatusRejectsInterviewToApplied() {
+		assertInvalidApplicationStatusTransition(ApplicationStatus.INTERVIEW, ApplicationStatus.APPLIED);
+	}
+
+	@Test
+	void updateApplicationStatusRejectsRejectedToApplied() {
+		assertInvalidApplicationStatusTransition(ApplicationStatus.REJECTED, ApplicationStatus.APPLIED);
+	}
+
+	@Test
+	void updateApplicationStatusRejectsWithdrawnToApplied() {
+		assertInvalidApplicationStatusTransition(ApplicationStatus.WITHDRAWN, ApplicationStatus.APPLIED);
+	}
+
+	private void assertInvalidApplicationStatusTransition(ApplicationStatus currentStatus,
+			ApplicationStatus newStatus) {
+
+		Application application = createApplication(currentStatus);
+
+		when(applicationRepository.findById(200L)).thenReturn(Optional.of(application));
+
+		assertThrows(ResponseStatusException.class,
+				() -> applicationService.updateApplicationStatus(200L, 20L, newStatus));
+
+		verify(applicationRepository, never()).save(any());
+		verify(historyRepository, never()).save(any());
+		verify(notificationService, never()).createNotification(any(), anyString(), anyString());
+		verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
+	}
+
 }

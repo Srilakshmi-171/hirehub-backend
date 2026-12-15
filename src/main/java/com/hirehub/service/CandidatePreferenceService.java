@@ -1,9 +1,9 @@
 
 package com.hirehub.service;
 
+import java.util.HashSet;
+
 import org.springframework.stereotype.Service;
-import com.hirehub.exception.CandidatePreferenceNotFoundException;
-import com.hirehub.exception.CandidatePreferenceAlreadyExistsException;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.hirehub.dto.PreferenceRequest;
@@ -11,11 +11,12 @@ import com.hirehub.dto.PreferenceResponse;
 import com.hirehub.entity.AccountStatus;
 import com.hirehub.entity.CandidatePreference;
 import com.hirehub.entity.User;
+import com.hirehub.exception.CandidatePreferenceAlreadyExistsException;
+import com.hirehub.exception.CandidatePreferenceNotFoundException;
 import com.hirehub.exception.ForbiddenAccessException;
 import com.hirehub.exception.UserNotFoundException;
 import com.hirehub.repository.CandidatePreferenceRepository;
 import com.hirehub.repository.UserRepository;
-
 @Service
 public class CandidatePreferenceService {
 
@@ -115,8 +116,9 @@ public class CandidatePreferenceService {
         PreferenceResponse response = new PreferenceResponse();
 
         response.setId(preference.getId());
-        response.setSkills(preference.getSkills());
-        response.setPreferredLocations(preference.getPreferredLocations());
+        response.setSkills(new HashSet<>(preference.getSkills()));
+        response.setPreferredLocations(
+                new HashSet<>(preference.getPreferredLocations()));
         response.setExperienceLevel(preference.getExperienceLevel());
         response.setRemotePreference(preference.isRemotePreference());
         response.setCreatedAt(preference.getCreatedAt());

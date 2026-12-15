@@ -1,11 +1,15 @@
+
 package com.hirehub.service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.hirehub.dto.SavedJobResponse;
 import com.hirehub.entity.Job;
 import com.hirehub.entity.JobStatus;
 import com.hirehub.entity.SavedJob;
@@ -13,8 +17,6 @@ import com.hirehub.entity.User;
 import com.hirehub.repository.JobRepository;
 import com.hirehub.repository.SavedJobRepository;
 import com.hirehub.repository.UserRepository;
-import java.util.stream.Collectors;
-import com.hirehub.dto.SavedJobResponse;
 
 @Service
 public class SavedJobService {
@@ -70,7 +72,8 @@ public class SavedJobService {
         return savedJobRepository.save(savedJob);
     }
 
- // Get all saved jobs
+    // Get all saved jobs
+    @Transactional(readOnly = true)
     public List<SavedJobResponse> getSavedJobs(Long candidateId) {
 
         User candidate = userRepository.findById(candidateId)
@@ -103,7 +106,7 @@ public class SavedJobService {
 
         return response;
     }
-    
+
     // Remove a saved job
     public void removeSavedJob(Long candidateId, Long jobId) {
 
