@@ -131,9 +131,17 @@
 		    <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 		    <version>3.1.1</version>
 		</dependency>
-
-
-    </dependencies>
+		<!-- Flyway database migration support -->
+		<dependency>
+		    <groupId>org.springframework.boot</groupId>
+		    <artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<!-- Flyway MySQL database support -->
+		<dependency>
+		    <groupId>org.flywaydb</groupId>
+		    <artifactId>flyway-mysql</artifactId>
+		</dependency>
+	</dependencies>
 
     <build>
         <plugins>

@@ -10,8 +10,8 @@ import java.time.LocalDateTime;
 public class User {
 
 	@Id
-	@GeneratedValue
-	Long id;
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
 	@Email
 	@Column(unique = true)
