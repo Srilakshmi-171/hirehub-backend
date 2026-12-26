@@ -2,7 +2,6 @@ package com.hirehub.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -35,12 +34,13 @@ public interface JobRepository extends JpaRepository<Job, Long> {
     
     Page<Job> findByDeletedFalse(Pageable pageable);
     
-    long countByRecruiterId(Long recruiterId);
+    long countByRecruiterIdAndDeletedFalse(Long recruiterId);
 
-    long countByRecruiterIdAndStatus(
+    long countByRecruiterIdAndDeletedFalseAndStatus(
             Long recruiterId, JobStatus status);
     
     List<Job> findByDeletedFalseAndStatus(JobStatus status);
+    List<Job> findByRecruiterIdAndDeletedFalse(Long recruiterId);
     
     @Query("""
     	    SELECT COUNT(j)

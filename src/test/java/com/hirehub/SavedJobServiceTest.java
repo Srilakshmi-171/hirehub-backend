@@ -221,13 +221,21 @@ class SavedJobServiceTest {
     // GET SAVED JOBS TESTS
     // =========================
 
+
+    // =========================
+    // GET SAVED JOBS TESTS
+    // =========================
+
     @Test
     void getSavedJobsShouldReturnMappedResponse() {
         SavedJob savedJob = createSavedJob(100L);
-        when(userRepository.findById(1L))
-        .thenReturn(Optional.of(createCandidate()));
 
-        when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
+        when(userRepository.findById(1L))
+                .thenReturn(Optional.of(createCandidate()));
+
+        when(savedJobRepository
+                .findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+                        1L, JobStatus.OPEN))
                 .thenReturn(List.of(savedJob));
 
         List<SavedJobResponse> result =
@@ -248,8 +256,11 @@ class SavedJobServiceTest {
     @Test
     void getSavedJobsShouldReturnEmptyListWhenNoJobsExist() {
         when(userRepository.findById(1L))
-        .thenReturn(Optional.of(createCandidate()));
-        when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
+                .thenReturn(Optional.of(createCandidate()));
+
+        when(savedJobRepository
+                .findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+                        1L, JobStatus.OPEN))
                 .thenReturn(List.of());
 
         List<SavedJobResponse> result =
@@ -268,9 +279,11 @@ class SavedJobServiceTest {
         second.getJob().setTitle("Spring Boot Developer");
 
         when(userRepository.findById(1L))
-        .thenReturn(Optional.of(createCandidate()));
+                .thenReturn(Optional.of(createCandidate()));
 
-        when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(1L))
+        when(savedJobRepository
+                .findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+                        1L, JobStatus.OPEN))
                 .thenReturn(List.of(first, second));
 
         List<SavedJobResponse> result =
@@ -286,15 +299,20 @@ class SavedJobServiceTest {
     @Test
     void getSavedJobsShouldQueryUsingCorrectCandidateId() {
         when(userRepository.findById(5L))
-        .thenReturn(Optional.of(createCandidate(5L)));
-        when(savedJobRepository.findByCandidateIdOrderBySavedAtDesc(5L))
+                .thenReturn(Optional.of(createCandidate(5L)));
+
+        when(savedJobRepository
+                .findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+                        5L, JobStatus.OPEN))
                 .thenReturn(List.of());
 
         savedJobService.getSavedJobs(5L);
 
         verify(savedJobRepository)
-                .findByCandidateIdOrderBySavedAtDesc(5L);
+                .findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+                        5L, JobStatus.OPEN);
     }
+
 
     // =========================
     // REMOVE SAVED JOB TESTS

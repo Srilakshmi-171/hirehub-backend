@@ -51,10 +51,10 @@ class RecruiterDashboardServiceTest {
                 ApplicationStatus.WITHDRAWN, 1L
         );
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(12L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(7L);
 
@@ -70,8 +70,8 @@ class RecruiterDashboardServiceTest {
         assertEquals(applicationCounts, response.getApplicationsByStatus());
         assertSame(applicationCounts, response.getApplicationsByStatus());
 
-        verify(jobRepository).countByRecruiterId(RECRUITER_ID);
-        verify(jobRepository).countByRecruiterIdAndStatus(
+        verify(jobRepository).countByRecruiterIdAndDeletedFalse(RECRUITER_ID);
+        verify(jobRepository).countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN);
         verify(applicationService).getApplicationCountsByStatus(RECRUITER_ID);
     }
@@ -79,10 +79,10 @@ class RecruiterDashboardServiceTest {
     @Test
     void getDashboard_shouldReturnZeroApplicationsWhenCountsAreEmpty() {
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(5L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(3L);
 
@@ -106,10 +106,10 @@ class RecruiterDashboardServiceTest {
                 ApplicationStatus.REJECTED, 2L
         );
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(4L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(2L);
 
@@ -132,10 +132,10 @@ class RecruiterDashboardServiceTest {
                 ApplicationStatus.INTERVIEW, 0L
         );
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(0L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(0L);
 
@@ -154,10 +154,10 @@ class RecruiterDashboardServiceTest {
     @Test
     void getDashboard_shouldUseCorrectRecruiterId() {
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(8L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(6L);
 
@@ -166,8 +166,8 @@ class RecruiterDashboardServiceTest {
 
         recruiterDashboardService.getDashboard(RECRUITER_ID);
 
-        verify(jobRepository).countByRecruiterId(RECRUITER_ID);
-        verify(jobRepository).countByRecruiterIdAndStatus(
+        verify(jobRepository).countByRecruiterIdAndDeletedFalse(RECRUITER_ID);
+        verify(jobRepository).countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN);
         verify(applicationService).getApplicationCountsByStatus(RECRUITER_ID);
     }
@@ -175,10 +175,10 @@ class RecruiterDashboardServiceTest {
     @Test
     void getDashboard_shouldIncludeAllJobsAndOpenJobsSeparately() {
 
-        when(jobRepository.countByRecruiterId(RECRUITER_ID))
+        when(jobRepository.countByRecruiterIdAndDeletedFalse(RECRUITER_ID))
                 .thenReturn(20L);
 
-        when(jobRepository.countByRecruiterIdAndStatus(
+        when(jobRepository.countByRecruiterIdAndDeletedFalseAndStatus(
                 RECRUITER_ID, JobStatus.OPEN))
                 .thenReturn(8L);
 

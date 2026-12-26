@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.hirehub.entity.JobStatus;
 import com.hirehub.entity.SavedJob;
 
 public interface SavedJobRepository extends JpaRepository<SavedJob, Long> {
@@ -16,6 +17,9 @@ public interface SavedJobRepository extends JpaRepository<SavedJob, Long> {
 
     Optional<SavedJob> findByCandidateIdAndJobId(
             Long candidateId, Long jobId);
+    
+    List<SavedJob> findByCandidateIdAndJobDeletedFalseAndJobStatusOrderBySavedAtDesc(
+            Long candidateId, JobStatus status);
 
     List<SavedJob> findByCandidateIdOrderBySavedAtDesc(Long candidateId);
 
